@@ -40,16 +40,16 @@ fi
 # ── 리뷰어 CLI (최소 1개 필수) ───────────────────────────────
 # ping 호출은 타임아웃으로 상한을 둔다(과부하 시 CLI 재시도 백오프로 무한 대기 방지).
 PING_TIMEOUT="${PING_TIMEOUT:-60}"
-to_prefix=""
-if   command -v timeout  >/dev/null 2>&1; then to_prefix="timeout $PING_TIMEOUT"
-elif command -v gtimeout >/dev/null 2>&1; then to_prefix="gtimeout $PING_TIMEOUT"
+to_cmd=()   # 타임아웃 프리픽스(있으면). 단어분리 없이 배열로 호출한다.
+if   command -v timeout  >/dev/null 2>&1; then to_cmd=(timeout  "$PING_TIMEOUT")
+elif command -v gtimeout >/dev/null 2>&1; then to_cmd=(gtimeout "$PING_TIMEOUT")
 fi
 
 reviewers_available=0
 
 # check_reviewer <bin> <install_hint> <ping-cmd...>
-# 설치돼 있으면 "사용 가능"으로 집계하고, ping 으로 인증을 "참고" 확인한다.
-# 과부하로 ping 이 지연/실패해도 설치돼 있으면 사용 가능 집계는 유지한다.
+# 인증/응답이 확인(rc=0)되거나 과부하로 확인 보류(rc=124=타임아웃)면 "사용 가능"으로 집계한다.
+# 명백한 인증 실패(그 외 rc)는 집계에서 제외해, 인증된 리뷰어가 하나도 없으면 실패하도록 한다.
 check_reviewer() {
   local bin="$1" hint="$2"; shift 2
   if ! command -v "$bin" >/dev/null 2>&1; then
@@ -57,12 +57,16 @@ check_reviewer() {
     return
   fi
   ok "$bin 설치됨"
-  reviewers_available=$((reviewers_available + 1))
   local rc=0
-  printf 'ping' | $to_prefix "$@" >/dev/null 2>&1 || rc=$?
-  if   [[ $rc -eq 0   ]]; then ok   "$bin 인증/응답 확인됨"
-  elif [[ $rc -eq 124 ]]; then warn "$bin 응답 지연(${PING_TIMEOUT}s 초과, 과부하 가능) — 설치는 확인됨"
-  else                         warn "$bin 응답 실패(미인증 가능성) — 로그인/API 키 확인"
+  printf 'ping' | ${to_cmd[@]+"${to_cmd[@]}"} "$@" >/dev/null 2>&1 || rc=$?
+  if [[ $rc -eq 0 ]]; then
+    ok "$bin 인증/응답 확인됨"
+    reviewers_available=$((reviewers_available + 1))
+  elif [[ $rc -eq 124 ]]; then
+    warn "$bin 응답 지연(${PING_TIMEOUT}s 초과, 과부하 가능) — 인증 확인 보류, 사용 가능으로 집계"
+    reviewers_available=$((reviewers_available + 1))
+  else
+    warn "$bin 응답 실패(미인증 가능성) — 로그인/API 키 확인 (사용 가능 집계 제외)"
   fi
 }
 

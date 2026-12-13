@@ -12,9 +12,9 @@ die()  { err "$1"; exit 1; }
 # ── 저장소 루트 ──────────────────────────────────────────────
 # common.sh 기준으로 scripts/.. 가 저장소 루트다.
 repo_root() {
-  local here
-  here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"   # scripts/
-  (cd "$here/.." && pwd)                                     # repo root (서브셸: 호출자 CWD 불변)
+  # common.sh 는 scripts/lib/ 에 있으므로 두 단계 위가 저장소 루트.
+  # 서브셸로 cd 를 격리해 호출자 CWD 를 바꾸지 않는다.
+  (cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 }
 
 # ── 기본 도구 확인 (git, gh) ─────────────────────────────────

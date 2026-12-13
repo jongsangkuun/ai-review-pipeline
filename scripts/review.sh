@@ -61,12 +61,13 @@ REVIEW_TIMEOUT="${REVIEW_TIMEOUT:-300}"
 # 호출은 REVIEW_TIMEOUT 로 상한을 둔다. 반환 stdout 은 성공했을 때만 채워진다.
 run_cli() {
   local name="$1" diff="$2"; shift 2   # 나머지 $@ = 실행할 CLI와 인자
-  local errf out rc=0 to_prefix=""
-  if   command -v timeout  >/dev/null 2>&1; then to_prefix="timeout $REVIEW_TIMEOUT"
-  elif command -v gtimeout >/dev/null 2>&1; then to_prefix="gtimeout $REVIEW_TIMEOUT"
+  local errf out rc=0
+  local -a to_cmd=()                    # 타임아웃 프리픽스(있으면). 단어분리 없이 배열로 호출.
+  if   command -v timeout  >/dev/null 2>&1; then to_cmd=(timeout  "$REVIEW_TIMEOUT")
+  elif command -v gtimeout >/dev/null 2>&1; then to_cmd=(gtimeout "$REVIEW_TIMEOUT")
   fi
   errf="$(mktemp)"
-  if out="$(printf '%s\n' "$diff" | $to_prefix "$@" 2>"$errf")"; then rc=0; else rc=$?; fi
+  if out="$(printf '%s\n' "$diff" | ${to_cmd[@]+"${to_cmd[@]}"} "$@" 2>"$errf")"; then rc=0; else rc=$?; fi
 
   if [[ $rc -ne 0 || -z "$out" ]]; then
     [[ $rc -eq 124 ]] && err "[$name] ${REVIEW_TIMEOUT}초 타임아웃 — 과부하 가능. 잠시 후 다시 실행하세요."
