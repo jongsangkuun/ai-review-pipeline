@@ -52,18 +52,46 @@ ${criteria}
 PROMPT
 }
 
+# 리뷰어 CLI 1회 호출 시간 제한(초). 과부하 시 CLI 재시도 백오프가 길어질 수 있어 상한을 둔다.
+REVIEW_TIMEOUT="${REVIEW_TIMEOUT:-300}"
+
+# ── 리뷰어 CLI 공통 실행 ─────────────────────────────────────
+# stdin=diff, stdout=리뷰 마크다운. stderr는 보존해 실패 시 원인을 노출한다
+# (이전엔 2>/dev/null 로 삼켜서 503 과부하 등 실패 원인이 보이지 않았음).
+# 호출은 REVIEW_TIMEOUT 로 상한을 둔다. 반환 stdout 은 성공했을 때만 채워진다.
+run_cli() {
+  local name="$1" diff="$2"; shift 2   # 나머지 $@ = 실행할 CLI와 인자
+  local errf out rc=0 to_prefix=""
+  if   command -v timeout  >/dev/null 2>&1; then to_prefix="timeout $REVIEW_TIMEOUT"
+  elif command -v gtimeout >/dev/null 2>&1; then to_prefix="gtimeout $REVIEW_TIMEOUT"
+  fi
+  errf="$(mktemp)"
+  if out="$(printf '%s\n' "$diff" | $to_prefix "$@" 2>"$errf")"; then rc=0; else rc=$?; fi
+
+  if [[ $rc -ne 0 || -z "$out" ]]; then
+    [[ $rc -eq 124 ]] && err "[$name] ${REVIEW_TIMEOUT}초 타임아웃 — 과부하 가능. 잠시 후 다시 실행하세요."
+    if grep -qiE '503|high demand|unavailable|overload|rate.?limit|429|quota' "$errf" 2>/dev/null; then
+      err "[$name] 서비스 과부하/쿼터(503/429) 감지 — 잠시 후 다시 실행하세요."
+    fi
+    local tail_err; tail_err="$(tail -n 3 "$errf" 2>/dev/null || true)"
+    [[ -n "$tail_err" ]] && err "[$name] stderr(마지막 3줄): ${tail_err}"
+  fi
+  rm -f "$errf"
+  printf '%s' "$out"
+}
+
 # ── 리뷰어별 실행기 (stdin=diff, stdout=리뷰 마크다운) ───────
 run_gemini() {
   local prompt="$1" diff="$2"
   command -v gemini >/dev/null 2>&1 || die "gemini 미설치. scripts/check-prereqs.sh 참고."
-  printf '%s\n' "$diff" | gemini -p "$prompt" 2>/dev/null || true
+  run_cli gemini "$diff" gemini -p "$prompt"
 }
 
 run_codex() {
   local prompt="$1" diff="$2"
   command -v codex >/dev/null 2>&1 || die "codex 미설치. scripts/check-prereqs.sh 참고."
   # codex exec: 프롬프트=지시, 파이프된 stdin=추가 컨텍스트, 최종 결과만 stdout.
-  printf '%s\n' "$diff" | codex exec --ephemeral "$prompt" 2>/dev/null || true
+  run_cli codex "$diff" codex exec --ephemeral "$prompt"
 }
 
 # ── 메인 ─────────────────────────────────────────────────────
@@ -93,7 +121,7 @@ main() {
     esac
 
     if [[ -z "$review" ]]; then
-      err "[$reviewer] 빈 응답 — 인증 상태를 확인하세요 (scripts/check-prereqs.sh). 건너뜀."
+      err "[$reviewer] 빈 응답 — 위 stderr/과부하 안내 또는 scripts/check-prereqs.sh 를 확인하세요. 건너뜀."
       failures=$((failures + 1))
       continue
     fi

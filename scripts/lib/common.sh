@@ -14,7 +14,7 @@ die()  { err "$1"; exit 1; }
 repo_root() {
   local here
   here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"   # scripts/
-  cd "$here/.." && pwd                                       # repo root
+  (cd "$here/.." && pwd)                                     # repo root (서브셸: 호출자 CWD 불변)
 }
 
 # ── 기본 도구 확인 (git, gh) ─────────────────────────────────

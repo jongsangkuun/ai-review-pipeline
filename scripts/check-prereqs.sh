@@ -38,34 +38,39 @@ else
 fi
 
 # ── 리뷰어 CLI (최소 1개 필수) ───────────────────────────────
-echo "─ 리뷰어 (최소 1개 필요) ─"
+# ping 호출은 타임아웃으로 상한을 둔다(과부하 시 CLI 재시도 백오프로 무한 대기 방지).
+PING_TIMEOUT="${PING_TIMEOUT:-60}"
+to_prefix=""
+if   command -v timeout  >/dev/null 2>&1; then to_prefix="timeout $PING_TIMEOUT"
+elif command -v gtimeout >/dev/null 2>&1; then to_prefix="gtimeout $PING_TIMEOUT"
+fi
+
 reviewers_available=0
 
-# gemini
-if command -v gemini >/dev/null 2>&1; then
-  ok "gemini 설치됨"
-  if printf 'ping' | gemini -p 'reply with the single word: pong' >/dev/null 2>&1; then
-    ok "gemini 인증/응답 확인됨"
-    reviewers_available=$((reviewers_available + 1))
-  else
-    warn "gemini 응답 실패(미인증 가능성) — gemini 로그인 또는 GEMINI_API_KEY 확인"
+# check_reviewer <bin> <install_hint> <ping-cmd...>
+# 설치돼 있으면 "사용 가능"으로 집계하고, ping 으로 인증을 "참고" 확인한다.
+# 과부하로 ping 이 지연/실패해도 설치돼 있으면 사용 가능 집계는 유지한다.
+check_reviewer() {
+  local bin="$1" hint="$2"; shift 2
+  if ! command -v "$bin" >/dev/null 2>&1; then
+    warn "$bin 미설치 (선택) — $hint"
+    return
   fi
-else
-  warn "gemini 미설치 (선택) — brew install gemini-cli"
-fi
+  ok "$bin 설치됨"
+  reviewers_available=$((reviewers_available + 1))
+  local rc=0
+  printf 'ping' | $to_prefix "$@" >/dev/null 2>&1 || rc=$?
+  if   [[ $rc -eq 0   ]]; then ok   "$bin 인증/응답 확인됨"
+  elif [[ $rc -eq 124 ]]; then warn "$bin 응답 지연(${PING_TIMEOUT}s 초과, 과부하 가능) — 설치는 확인됨"
+  else                         warn "$bin 응답 실패(미인증 가능성) — 로그인/API 키 확인"
+  fi
+}
 
-# codex
-if command -v codex >/dev/null 2>&1; then
-  ok "codex 설치됨"
-  if printf 'ping' | codex exec --ephemeral 'reply with the single word: pong' >/dev/null 2>&1; then
-    ok "codex 인증/응답 확인됨"
-    reviewers_available=$((reviewers_available + 1))
-  else
-    warn "codex 응답 실패(미인증 가능성) — codex 로그인 확인"
-  fi
-else
-  warn "codex 미설치 (선택) — https://developers.openai.com/codex 참고"
-fi
+echo "─ 리뷰어 (최소 1개 필요) ─"
+check_reviewer gemini "brew install gemini-cli" \
+  gemini -p 'reply with the single word: pong'
+check_reviewer codex  "https://developers.openai.com/codex 참고" \
+  codex exec --ephemeral 'reply with the single word: pong'
 
 if [[ "$reviewers_available" -eq 0 ]]; then
   note "사용 가능한 리뷰어 CLI 없음" "gemini 또는 codex 중 최소 1개를 설치·인증하세요."
