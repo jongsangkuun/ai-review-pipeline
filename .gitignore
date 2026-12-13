@@ -1,0 +1,12 @@
+# OS
+.DS_Store
+
+# 시크릿 (절대 커밋 금지)
+.env
+.env.*
+*.key
+
+# 에디터/로컬
+.idea/
+.vscode/
+*.log
