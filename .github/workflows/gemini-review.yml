@@ -40,6 +40,9 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0     # base...HEAD diff 계산용 전체 히스토리
+          # pull_request 이벤트는 PR head SHA를, issue_comment 이벤트는
+          # refs/pull/<번호>/head 를 체크아웃한다(코멘트 시 기본 브랜치가 잡히는 문제 방지).
+          ref: ${{ github.event.pull_request.head.sha || format('refs/pull/{0}/head', github.event.issue.number) }}
 
       - name: Gemini review
         # TODO: 검증된 릴리스 태그 또는 커밋 SHA로 핀할 것 (아래는 예시).
