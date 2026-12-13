@@ -1,7 +1,10 @@
-# Gemini 리뷰 기준
+# 코드 리뷰 기준 (단일 소스)
 
-> 로컬 `gemini` CLI가 이 저장소에서 실행될 때 자동으로 읽는 리뷰 지침이다.
-> `scripts/gemini-review.sh` 가 넘긴 PR diff를 아래 기준으로 검토한다.
+> 이 저장소의 **모든 리뷰어(gemini·codex)가 공유하는 리뷰 기준**이다.
+> `scripts/review.sh` 가 이 파일 내용을 각 리뷰어의 프롬프트에 직접 주입하므로,
+> 도구 종류와 무관하게 동일한 기준이 적용된다.
+> (파일명이 `GEMINI.md` 인 것은 `gemini` CLI와 클라우드 Action의 자동 읽기 관례 때문이며,
+>  codex는 `AGENTS.md` 가 이 파일을 가리킨다.)
 
 ## 역할
 

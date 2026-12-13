@@ -1,0 +1,55 @@
+# (선택) 클라우드 Codex PR 리뷰
+#
+# 로컬 scripts/codex-review.sh 의 클라우드 버전. gemini-review.yml 과 대칭 구조.
+#
+# 트리거:
+#   - PR이 열리거나(opened) 커밋이 추가될 때(synchronize)
+#   - PR 코멘트로 `@codex /review` 를 달 때
+#
+# 사전 설정:
+#   gh secret set OPENAI_API_KEY        # OpenAI 플랫폼에서 발급
+#
+# ⚠️ 버전 핀 / 입력 스키마 주의 (스켈레톤):
+#   아래 `uses:` 의 공식 액션(openai/codex-action)은 릴리스에 따라 입력 이름이
+#   바뀔 수 있다. 커밋 SHA 또는 검증된 릴리스 태그로 핀하고, prompt / 인증 입력 등은
+#   업스트림 README로 반드시 확인할 것. (OpenAI 문서는 CLI 직접 설치보다 이 액션 사용을 권장)
+#   README: https://github.com/openai/codex-action
+
+name: Codex PR Review
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  issue_comment:
+    types: [created]
+
+jobs:
+  review:
+    if: >
+      github.event_name == 'pull_request' ||
+      (github.event.issue.pull_request != null &&
+       contains(github.event.comment.body, '@codex /review'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read        # diff 읽기
+      pull-requests: write   # 리뷰 코멘트 게시
+      issues: write          # issue_comment 경로 대응
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0     # base...HEAD diff 계산용 전체 히스토리
+
+      - name: Codex review
+        # TODO: 검증된 릴리스 태그 또는 커밋 SHA로 핀할 것 (아래는 예시).
+        uses: openai/codex-action@main
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          # 리뷰 기준은 저장소 루트의 AGENTS.md → GEMINI.md 를 따른다.
+          prompt: |
+            너는 숙련된 코드 리뷰어다. 이 PR의 변경(diff)을 저장소의 리뷰 기준
+            (AGENTS.md가 가리키는 GEMINI.md)에 따라 리뷰하라.
+            실제 변경된 라인에만 근거하고, 심각도(🔴/🟠/🟡/🟢)별로 `파일:라인` 과 함께 지적하라.
+            지적할 것이 없으면 그 사실을 분명히 적어라.
